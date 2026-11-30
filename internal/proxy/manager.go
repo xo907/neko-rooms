@@ -19,6 +19,26 @@ import (
 	"github.com/m1k1o/neko-rooms/pkg/prefix"
 )
 
+// roomTransport keeps enough connections to a room open for a page load with
+// several viewers, the default is two
+var roomTransport = func() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.Proxy = nil
+	t.MaxIdleConns = 256
+	t.MaxIdleConnsPerHost = 32
+	return t
+}()
+
+type bufferPool struct{ pool sync.Pool }
+
+func (b *bufferPool) Get() []byte  { return *b.pool.Get().(*[]byte) }
+func (b *bufferPool) Put(p []byte) { b.pool.Put(&p) }
+
+var copyBuffers = &bufferPool{sync.Pool{New: func() any {
+	p := make([]byte, 32<<10)
+	return &p
+}}}
+
 type entry struct {
 	id      string
 	running bool
@@ -248,6 +268,8 @@ func (p *ProxyManagerCtx) newProxyHandler(prefix, host string) http.Handler {
 		Scheme: "http",
 		Host:   host,
 	})
+	handler.Transport = roomTransport
+	handler.BufferPool = copyBuffers
 	handler.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		p.logger.Err(err).Str("prefix", prefix).Msg("proxy error")
 		http.Error(w, "unable to connect to room", http.StatusBadGateway)

@@ -257,9 +257,7 @@
 
 <style lang="scss">
 .v-application .nr-appbar.v-app-bar {
-  background-color: color-mix(in srgb, var(--bg-canvas) 80%, transparent) !important;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: color-mix(in srgb, var(--bg-canvas) 97%, transparent) !important;
   border-bottom: 1px solid var(--border-subtle) !important;
   color: var(--text-primary) !important;
 }

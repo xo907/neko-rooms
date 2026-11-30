@@ -110,6 +110,8 @@
       "dom.disable_window_move_resize": true,
       "dom.event.contextmenu.enabled": false,
       "extensions.getAddons.showPane": false,
+      "general.smoothScroll": false,
+      "media.av1.enabled": false,
       "places.history.enabled": false,
       "privacy.file_unique_origin": true,
       "ui.key.menuAccessKeyFocuses": false

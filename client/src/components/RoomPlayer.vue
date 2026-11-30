@@ -569,6 +569,12 @@ export default class RoomPlayer extends Vue {
   }
 
   poll() {
+    // once the room is up only the clock and the bar are left, looking at
+    // them makes the browser lay out the room page: once a second is enough
+    if (this.ready) {
+      if (document.hidden || Date.now() - this.now < 1000) return
+    }
+
     const doc = this.frameDoc()
     if (doc && doc.documentElement) {
       this.decorate()

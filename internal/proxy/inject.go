@@ -95,6 +95,9 @@ func (p *ProxyManagerCtx) roomTitle(name string) string {
 	return name
 }
 
+//go:embed latency.js
+var latencyJS string
+
 //go:embed room.css
 var roomCSS string
 
@@ -130,7 +133,13 @@ const logoScript = `(function () {
       el.title = B.name;
     });
   }
-  new MutationObserver(apply).observe(document.documentElement, { childList: true, subtree: true });
+  // chat, emotes and menus change the page all the time, look once per frame
+  var queued = false;
+  new MutationObserver(function () {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(function () { queued = false; apply(); });
+  }).observe(document.documentElement, { childList: true, subtree: true });
   apply();
 })();`
 
@@ -180,6 +189,9 @@ func (p *ProxyManagerCtx) injectHTML(body []byte, roomName, roomTitle string) []
 	year := time.Now().Year()
 
 	var head strings.Builder
+
+	// before the neko client, it hooks into the connection it makes
+	head.WriteString("<script>" + latencyJS + "</script>")
 
 	if rb.PageTitle != "" {
 		titleText := b.Expand(strings.ReplaceAll(rb.PageTitle, "{room}", roomTitle), year)

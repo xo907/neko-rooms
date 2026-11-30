@@ -339,8 +339,9 @@ func (manager *RoomManagerCtx) Create(ctx context.Context, settings types.RoomSe
 		PortBindings: portBindings,
 		// Configuration of the logs for this container
 		LogConfig: dockerContainer.LogConfig{
-			Type:   "json-file",
-			Config: map[string]string{},
+			Type: "json-file",
+			// rooms run for months, their logs must not fill the disk
+			Config: map[string]string{"max-size": "10m", "max-file": "2"},
 		},
 		// Restart policy to be used for the container
 		RestartPolicy: dockerContainer.RestartPolicy{
@@ -624,7 +625,7 @@ func (manager *RoomManagerCtx) GetStats(ctx context.Context, id string) (*types.
 		}
 	}
 
-	return nekoStats(ctx, labels.ApiVersion, settings.AdminPass, manager.execFetch(id), startedAt)
+	return nekoStats(ctx, labels.ApiVersion, settings.AdminPass, manager.roomFetch(id, container.Config.Labels), startedAt)
 }
 
 // nekoFetch gets a path of a room's neko http api
@@ -634,6 +635,25 @@ type nekoFetch func(ctx context.Context, path string) ([]byte, error)
 func (manager *RoomManagerCtx) execFetch(id string) nekoFetch {
 	return func(ctx context.Context, path string) ([]byte, error) {
 		return manager.containerExecRaw(ctx, id, []string{"wget", "-q", "-O-", fmt.Sprintf("http://127.0.0.1:%d%s", frontendPort, path)})
+	}
+}
+
+// roomFetch asks neko over the network, much cheaper than starting a process
+// in its container. That is only done when the room is not reachable, e.g.
+// when neko-rooms runs outside of the rooms' network.
+func (manager *RoomManagerCtx) roomFetch(id string, labels map[string]string) nekoFetch {
+	exec := manager.execFetch(id)
+	addr := labels[ProxyHostLabel]
+	if addr == "" {
+		addr = fmt.Sprintf("%.12s:%d", id, frontendPort)
+	}
+	return func(ctx context.Context, path string) ([]byte, error) {
+		httpCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if data, err := nekoGetHTTP(httpCtx, addr, path); err == nil {
+			return data, nil
+		}
+		return exec(ctx, path)
 	}
 }
 
@@ -796,7 +816,7 @@ func (manager *RoomManagerCtx) GetScreenshot(ctx context.Context, id string) ([]
 		return nil, err
 	}
 
-	return nekoScreenshot(ctx, labels.ApiVersion, settings.AdminPass, manager.execFetch(id))
+	return nekoScreenshot(ctx, labels.ApiVersion, settings.AdminPass, manager.roomFetch(id, container.Config.Labels))
 }
 
 // nekoScreenshot asks neko for a JPEG of the screen

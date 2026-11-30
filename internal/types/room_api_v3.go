@@ -36,6 +36,8 @@ var blacklistedEnvsV3 = []string{
 	"NEKO_WEBRTC_TCPMUX",
 	"NEKO_WEBRTC_NAT1TO1",
 	"NEKO_WEBRTC_ICELITE",
+	envVideoBitrate,
+	envVideoMaxFPS,
 }
 
 func (settings *RoomSettings) toEnvV3(config *config.Room, ports PortSettings) []string {
@@ -50,7 +52,6 @@ func (settings *RoomSettings) toEnvV3(config *config.Room, ports PortSettings) [
 		fmt.Sprintf("NEKO_MEMBER_MULTIUSER_ADMIN_PASSWORD=%s", settings.AdminPass),
 		fmt.Sprintf("NEKO_SESSION_API_TOKEN=%s", settings.AdminPass), // TODO: should be random and saved somewhere
 		fmt.Sprintf("NEKO_DESKTOP_SCREEN=%s", settings.Screen),
-		//fmt.Sprintf("NEKO_MAX_FPS=%d", settings.VideoMaxFPS), // TODO: not supported yet
 	}
 
 	if config.Mux {
@@ -85,12 +86,14 @@ func (settings *RoomSettings) toEnvV3(config *config.Room, ports PortSettings) [
 		env = append(env, fmt.Sprintf("NEKO_CAPTURE_VIDEO_CODEC=%s", strings.ToLower(settings.VideoCodec)))
 	}
 
-	//if settings.VideoBitrate != 0 {
-	//	env = append(env, fmt.Sprintf("NEKO_VIDEO_BITRATE=%d", settings.VideoBitrate)) // TODO: not supported yet
-	//}
-
 	if settings.VideoPipeline != "" {
 		env = append(env, fmt.Sprintf("NEKO_CAPTURE_VIDEO_PIPELINE=%s", settings.VideoPipeline)) // TOOD: allow simulcast pipelines
+	} else if pipeline := settings.videoPipeline(); pipeline != "" && !settings.ownVideoPipeline() {
+		env = append(env,
+			fmt.Sprintf("NEKO_CAPTURE_VIDEO_PIPELINE=%s", pipeline),
+			fmt.Sprintf("%s=%d", envVideoBitrate, settings.VideoBitrate),
+			fmt.Sprintf("%s=%d", envVideoMaxFPS, settings.VideoMaxFPS),
+		)
 	}
 
 	if settings.AudioCodec != "OPUS" { // OPUS is default
@@ -125,6 +128,7 @@ func (settings *RoomSettings) fromEnvV3(envs []string) error {
 	settings.VideoCodec = "VP8"  // default
 	settings.AudioCodec = "OPUS" // default
 
+	generated := false // the pipeline was made from the settings
 	var err error
 	for _, env := range envs {
 		r := strings.SplitN(env, "=", 2)
@@ -141,14 +145,16 @@ func (settings *RoomSettings) fromEnvV3(envs []string) error {
 			settings.ImplicitControl, err = strconv.ParseBool(val)
 		case "NEKO_DESKTOP_SCREEN":
 			settings.Screen = val
-		//case "NEKO_MAX_FPS": // TODO: not supported yet
-		//	settings.VideoMaxFPS, err = strconv.Atoi(val)
+		case envVideoMaxFPS:
+			settings.VideoMaxFPS, err = strconv.Atoi(val)
+			generated = true
 		case "NEKO_CAPTURE_BROADCAST_PIPELINE":
 			settings.BroadcastPipeline = val
 		case "NEKO_CAPTURE_VIDEO_CODEC":
 			settings.VideoCodec = strings.ToUpper(val)
-		//case "NEKO_VIDEO_BITRATE": // TODO: not supported yet
-		//	settings.VideoBitrate, err = strconv.Atoi(val)
+		case envVideoBitrate:
+			settings.VideoBitrate, err = strconv.Atoi(val)
+			generated = true
 		case "NEKO_CAPTURE_VIDEO_PIPELINE": // TOOD: allow simulcast pipelines
 			settings.VideoPipeline = val
 		case "NEKO_CAPTURE_AUDIO_CODEC":
@@ -168,5 +174,8 @@ func (settings *RoomSettings) fromEnvV3(envs []string) error {
 		}
 	}
 
+	if generated {
+		settings.VideoPipeline = ""
+	}
 	return nil
 }

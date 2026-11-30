@@ -56,6 +56,7 @@ type Service struct {
 
 	thumbMu sync.Mutex
 	thumbs  map[string]thumbnail // by room id
+	shots   sync.Map             // room id -> *sync.Mutex, one screenshot at a time
 
 	intMu        sync.RWMutex
 	integrations Integrations
@@ -166,7 +167,8 @@ func (s *Service) refreshStats() {
 					}
 				}
 			}
-			if nowPlaying {
+			// nobody there, nothing to look up: it starts a process in the room
+			if nowPlaying && (st.Connections > 0 || len(st.Members) > 0) {
 				if title, err := s.rooms.GetWindowTitle(ctx, id); err == nil {
 					rs.playing = cleanTitle(title)
 				}
@@ -633,7 +635,22 @@ func (s *Service) Thumbnail(ctx context.Context, u *store.User, name, invite str
 		return t.data, nil
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, statsTimeout)
+	// everyone on the homepage asks at once when it expires, take it once
+	lock, _ := s.shots.LoadOrStore(r.ID, &sync.Mutex{})
+	lock.(*sync.Mutex).Lock()
+	defer lock.(*sync.Mutex).Unlock()
+	s.thumbMu.Lock()
+	t, ok = s.thumbs[r.ID]
+	s.thumbMu.Unlock()
+	if ok && time.Now().Before(t.expires) {
+		if t.data == nil {
+			return nil, types.ErrRoomNotFound
+		}
+		return t.data, nil
+	}
+
+	// the others wait for it too, do not stop when this visitor leaves
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statsTimeout)
 	defer cancel()
 
 	data, err := s.rooms.GetScreenshot(ctx, r.ID)

@@ -12,6 +12,8 @@ services:
     image: "libretranslate/libretranslate:latest"
     container_name: "neko-rooms-translate"
     restart: "unless-stopped"
+    # rooms come first: only uses CPU the video encoders leave over
+    cpu_shares: 128
     environment:
       - "LT_LOAD_ONLY=${NEKO_TRANSLATE_LANGS:-en,es,fr,de,it,pt,ja,zh,ru}"
       - "LT_UPDATE_MODELS=false"

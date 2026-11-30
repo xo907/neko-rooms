@@ -332,7 +332,7 @@ export default class Home extends Vue {
   
     if (this.autoRefresh > 0) {
       this.sseClose()
-      this.interval = window.setInterval(this.LoadRooms, this.autoRefresh * 1000)
+      this.interval = window.setInterval(() => { if (!document.hidden) this.LoadRooms() }, this.autoRefresh * 1000)
     } else if (this.autoRefresh == 0) {
       this.sseStart()
     }
@@ -358,7 +358,7 @@ export default class Home extends Vue {
   }
 
   created() {
-    this.clock = window.setInterval(() => { this.now = Date.now() }, 1000)
+    this.clock = window.setInterval(() => { if (!document.hidden) this.now = Date.now() }, 1000)
   }
 
   beforeDestroy() {

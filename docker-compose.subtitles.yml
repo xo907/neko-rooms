@@ -17,6 +17,8 @@ services:
     image: "ghcr.io/ggml-org/whisper.cpp:main"
     container_name: "neko-rooms-whisper"
     restart: "unless-stopped"
+    # rooms come first: only uses CPU the video encoders leave over
+    cpu_shares: 128
     environment:
       - "WHISPER_MODEL=${NEKO_SUBTITLES_MODEL:-base}"
       - "WHISPER_THREADS=${NEKO_SUBTITLES_THREADS:-4}"

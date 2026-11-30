@@ -52,7 +52,7 @@ export const state = {
     // eslint-disable-next-line
     video_pipeline: '',
     // eslint-disable-next-line
-    video_max_fps: 25,
+    video_max_fps: 30,
   
     // eslint-disable-next-line
     audio_codec: 'OPUS',

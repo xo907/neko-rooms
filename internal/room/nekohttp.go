@@ -6,7 +6,33 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 )
+
+// roomHTTP talks to rooms directly, without the proxy of the environment
+var roomHTTP = &http.Client{
+	Transport: &http.Transport{
+		MaxIdleConnsPerHost: 2,
+		IdleConnTimeout:     60 * time.Second,
+	},
+}
+
+// nekoGetHTTP gets a path of a room's neko http api over the network
+func nekoGetHTTP(ctx context.Context, addr, path string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := roomHTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("neko answered %s", res.Status)
+	}
+	return io.ReadAll(io.LimitReader(res.Body, 16<<20))
+}
 
 // nekoPostHTTP sends a JSON request to neko over the network, for runtimes
 // that reach rooms by address (swarm, k8s)

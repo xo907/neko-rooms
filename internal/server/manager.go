@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -28,6 +29,9 @@ import (
 	"github.com/m1k1o/neko-rooms/internal/config"
 	"github.com/m1k1o/neko-rooms/internal/types"
 )
+
+// files the client build names after their content, they never change
+var hashedAsset = regexp.MustCompile(`\.[0-9a-f]{8}\.(js|css|woff2?|ttf|eot|svg|png|jpe?g|gif|webp)$`)
 
 // pageMetas give link previews, the api manager implements it
 type pageMetas interface {
@@ -71,6 +75,21 @@ func New(ApiManager types.ApiManager, roomConfig *config.Room, config *config.Se
 	// add http logger
 	router.Use(middleware.RequestLogger(&logformatter{logger}))
 	router.Use(middleware.Recoverer) // Recover from panics without crashing server
+
+	// text only: video segments and images are compressed already, event
+	// streams must not be held back
+	compress := middleware.Compress(5, "text/html", "text/css", "text/plain", "text/javascript",
+		"application/javascript", "application/json", "image/svg+xml", "application/manifest+json", "application/wasm")
+	router.Use(func(next http.Handler) http.Handler {
+		compressed := compress(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Upgrade") != "" || r.Header.Get("Range") != "" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			compressed.ServeHTTP(w, r)
+		})
+	})
 
 	// Basic CORS
 	if config.CORS {
@@ -206,6 +225,10 @@ func New(ApiManager types.ApiManager, roomConfig *config.Room, config *config.Se
 
 		fullPath := filepath.Join(config.Admin.Static, filepath.FromSlash(filePath))
 		if info, err := os.Stat(fullPath); err == nil && !info.IsDir() {
+			// the build puts a hash of the content in these names
+			if hashedAsset.MatchString(filePath) {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			}
 			http.ServeFile(w, r, fullPath)
 		} else if err == nil || errors.Is(err, fs.ErrNotExist) {
 			http.NotFound(w, r)

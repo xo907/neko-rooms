@@ -39,8 +39,42 @@
           return newMessage.apply(this, arguments);
         };
       } catch (e) { /* read only, scrub takes it out afterwards */ }
-      v.$store.subscribe(scrub);
+      // only what can bring the recorder back, not every mouse move
+      v.$store.subscribe(function (m) {
+        if (/^(user|chat)\//.test(m.type)) scrub();
+      });
       scrub();
+    }, 250);
+  })();
+
+  // mice report up to 1000 positions a second, all of them queue up in the
+  // same reliable channel as clicks and keys. One per frame is all anyone sees.
+  (function coalesceMoves() {
+    var tries = 0;
+    var timer = setInterval(function () {
+      var v = vm(), client = v && v.$client;
+      if (!client || !client.sendData) { if (++tries > 120) clearInterval(timer); return; }
+      clearInterval(timer);
+      if (client.__nrMoves) return;
+      client.__nrMoves = true;
+      var send = client.sendData, last = null, frame = 0;
+      function flush() {
+        if (frame) { cancelAnimationFrame(frame); frame = 0; }
+        if (!last) return;
+        var data = last;
+        last = null;
+        if (client.connected) send.call(client, 'mousemove', data);
+      }
+      client.sendData = function (event, data) {
+        if (event === 'mousemove') {
+          last = data;
+          if (!frame) frame = requestAnimationFrame(function () { frame = 0; flush(); });
+          return;
+        }
+        // clicks and keys go to where the mouse is by now
+        flush();
+        return send.apply(client, arguments);
+      };
     }, 250);
   })();
 
