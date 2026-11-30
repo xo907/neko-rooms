@@ -23,7 +23,7 @@ func TestVideoPipelineRoundTrip(t *testing.T) {
 		env := in.toEnvV3(&config.Room{}, PortSettings{FrontendPort: 8080})
 
 		p, ok := envOf(env, "NEKO_CAPTURE_VIDEO_PIPELINE")
-		if !ok || !strings.Contains(p, "framerate=24/1") || !strings.Contains(p, "bitrate=2500") {
+		if !ok || !strings.Contains(p, "framerate=24/1") || !strings.Contains(p, "bitrate=2500") || strings.Contains(p, "leaky") {
 			t.Fatalf("%s: pipeline %q", codec, p)
 		}
 

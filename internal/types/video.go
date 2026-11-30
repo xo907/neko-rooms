@@ -67,10 +67,11 @@ func (settings *RoomSettings) videoPipeline() string {
 		return ""
 	}
 
-	// the queue holds one frame and drops old ones: an encoder that can not
-	// keep up skips frames instead of falling behind
+	// the queue holds one frame and makes the capture wait: a busy machine
+	// skips frames before spending CPU on them, and delay can not build up.
+	// Dropping them here instead wastes the capture and makes motion uneven.
 	return fmt.Sprintf("ximagesrc display-name={display} show-pointer=true use-damage=false ! video/x-raw,framerate=%d/1 ! "+
-		"videoconvert ! queue max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream ! %s ! appsink name=appsink", fps, encoder)
+		"videoconvert ! queue max-size-buffers=1 max-size-bytes=0 max-size-time=0 ! %s ! appsink name=appsink", fps, encoder)
 }
 
 // ownVideoPipeline reports whether the room brings its own pipeline
