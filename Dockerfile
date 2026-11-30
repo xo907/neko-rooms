@@ -1,7 +1,8 @@
 #
 # STAGE 1: build static web files
 #
-FROM node:20-bookworm-slim AS frontend
+# the result is the same for every platform, build it once
+FROM --platform=$BUILDPLATFORM node:20-bookworm-slim AS frontend
 WORKDIR /src
 
 #
@@ -17,12 +18,25 @@ RUN npm run build
 #
 # STAGE 2: build executable binary
 #
-FROM golang:1.24-bookworm AS builder
+# runs on the build machine and cross compiles, also for ARM: emulating the Go
+# compiler takes half an hour. No cgo, so nothing of the target is needed.
+FROM --platform=$BUILDPLATFORM golang:1.24-bookworm AS builder
 WORKDIR /app
 
-COPY . .
-RUN go get -v -t -d .; \
-    CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/neko_rooms cmd/neko_rooms/main.go
+#
+# dependencies, downloaded again only when they change
+COPY go.mod go.sum ./
+RUN go mod download
+
+#
+# build server, from its sources only: client changes do not rebuild it
+COPY neko.go ./
+COPY cmd/ cmd/
+COPY internal/ internal/
+COPY pkg/ pkg/
+ARG TARGETOS TARGETARCH TARGETVARIANT
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} \
+    go build -ldflags="-s -w" -o bin/neko_rooms cmd/neko_rooms/main.go
 
 #
 # STAGE 3: build a small image
