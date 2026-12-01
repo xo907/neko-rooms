@@ -50,9 +50,11 @@ func (settings *RoomSettings) videoPipeline() string {
 	var encoder string
 	switch strings.ToUpper(settings.VideoCodec) {
 	case "", "VP8":
+		// two threads: more wait for each other by spinning, on a busy machine
+		// four take twice the CPU and deliver fewer frames.
 		// max-quantizer is what lets the encoder keep to the bitrate, buffers
 		// are in ms, max-intra-bitrate keeps keyframes from clogging the line
-		encoder = fmt.Sprintf("vp8enc name=encoder target-bitrate=%d end-usage=cbr cpu-used=8 threads=4 deadline=1 lag-in-frames=0 "+
+		encoder = fmt.Sprintf("vp8enc name=encoder target-bitrate=%d end-usage=cbr cpu-used=8 threads=2 deadline=1 lag-in-frames=0 "+
 			"error-resilient=partitions undershoot=95 buffer-size=600 buffer-initial-size=400 buffer-optimal-size=500 "+
 			"max-intra-bitrate=450 keyframe-max-dist=%d min-quantizer=4 max-quantizer=63", bitrate*1000, keyframes)
 	case "VP9":
@@ -61,7 +63,7 @@ func (settings *RoomSettings) videoPipeline() string {
 			"max-intra-bitrate=450 keyframe-max-dist=%d min-quantizer=4 max-quantizer=63", bitrate*1000, keyframes)
 	case "H264":
 		encoder = fmt.Sprintf("video/x-raw,format=I420 ! x264enc name=encoder threads=4 bitrate=%d vbv-buf-capacity=600 key-int-max=%d "+
-			"bframes=0 byte-stream=true tune=zerolatency speed-preset=superfast ! "+
+			"bframes=0 byte-stream=true tune=zerolatency speed-preset=ultrafast ! "+
 			"video/x-h264,stream-format=byte-stream,profile=constrained-baseline", bitrate, keyframes)
 	default:
 		return ""

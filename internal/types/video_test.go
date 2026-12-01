@@ -27,6 +27,10 @@ func TestVideoPipelineRoundTrip(t *testing.T) {
 			t.Fatalf("%s: pipeline %q", codec, p)
 		}
 
+		if codec == "VP8" && !strings.Contains(p, "threads=2 ") {
+			t.Fatalf("VP8 threads spin, keep them at two: %q", p)
+		}
+
 		var out RoomSettings
 		if err := out.fromEnvV3(env); err != nil {
 			t.Fatal(err)
